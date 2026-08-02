@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2026-08-02 — unreleased maintenance
+
+### Fixed
+- **`typebox` is now a declared peer dependency.** `index.ts` imports it at runtime but no dependency field listed it, so it resolved only by npm hoisting it out of the pi SDK's tree. Under pnpm's strict layout or Yarn PnP that import fails outright. Declared as a peer (not a bundled dependency) so schemas stay instances of the same copy the host validates with.
+
+### Changed
+- Tests now import `typebox` instead of the legacy `@sinclair/typebox` 0.34, and that dev dependency is dropped — the suite was validating against a library this package no longer ships.
+
+### Verified
+- Compatible with pi SDK 0.83.0 (`typebox` 1.3.7). The 0.83.0 breaking change removed `Type.Base`, `Type.Awaited`, `Type.Promise`, `Type.AsyncIterator`, `Type.Iterator`, `Type.Options` and `Value.Mutate`; none are used here.
+
 ## [1.0.6] - 2026-06-28
 
 ### Fixed

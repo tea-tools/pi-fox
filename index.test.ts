@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { EventEmitter } from 'events';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Type } from '@sinclair/typebox';
-import { Value } from '@sinclair/typebox/value';
+// Must be the SAME typebox the shipped index.ts imports — validating against the
+// legacy @sinclair/typebox 0.34 tested a library this package no longer ships.
+import { Type } from 'typebox';
+import { Value } from 'typebox/value';
 import { attachPageCapture, filterConsoleLogs, filterNetworkRequests, isBlockedIp, validateFetchUrlScheme, customProviderCodeAllowed, uploadPathAllowed, selectValue } from './index';
 import { resolve as resolvePath } from 'node:path';
 
