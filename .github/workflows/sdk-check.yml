@@ -1,0 +1,62 @@
+# The question this job answers: does the NEWEST pi still work with us?
+#
+# test.yml answers "did we break ourselves?" — it only runs when we push.
+# This one runs on a timer, because our dependencies move when we don't.
+#
+# pi ships breaking changes in MINOR versions (0.83.0 removed seven TypeBox
+# APIs and told extension authors to migrate), and our peer range is "*", so
+# npm will happily install a pi that breaks us without any warning.
+name: sdk-check
+
+on:
+  schedule:
+    # Mondays 09:17 UTC. Deliberately off the hour — GitHub queues scheduled
+    # jobs, and everything cron'd to :00 competes for the same runners.
+    - cron: "17 9 * * 1"
+  workflow_dispatch: # lets you run it on demand from the Actions tab
+
+jobs:
+  newest-pi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Record the locked pi version
+        run: echo "locked pi - $(node -p "require('./node_modules/@earendil-works/pi-coding-agent/package.json').version")"
+
+      # --no-save so package.json and the lockfile are never rewritten. We want
+      # to TEST the newest pi, not adopt it — adopting it is a decision (TEA-400).
+      - name: Install the newest pi
+        run: npm install --no-save @earendil-works/pi-coding-agent@latest @earendil-works/pi-ai@latest
+
+      - name: Record what we actually resolved
+        run: |
+          echo "testing pi: $(node -p "require('./node_modules/@earendil-works/pi-coding-agent/package.json').version")"
+          echo "typebox:    $(node -p "require('./node_modules/typebox/package.json').version")"
+
+      # THE STEP THAT ACTUALLY CATCHES A REMOVED API.
+      #
+      # `npm test` alone does NOT catch this class, verified 2026-08-02: importing
+      # a non-existent export from typebox left all 76 tests green and exit 0,
+      # because vitest transpiles without type-checking and a missing named import
+      # resolves to undefined rather than throwing.
+      #
+      # tsc does catch it — `error TS2614: Module 'typebox' has no exported
+      # member 'Options'` — which is exactly the shape of pi's 0.83.0 removals.
+      #
+      # --skipLibCheck is load-bearing, not a shortcut: without it tsc also checks
+      # pi's own bundled .d.ts files, which have pre-existing errors under this
+      # tsconfig, so the step would be red on clean code and get ignored. Verified
+      # both halves: clean+skipLibCheck exits 0, mutated+skipLibCheck exits 2.
+      - name: Type-check against the newest SDK (catches removed APIs)
+        run: npx tsc --noEmit --skipLibCheck
+
+      - name: Run the suite against it
+        run: npm test
