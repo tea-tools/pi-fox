@@ -6,11 +6,8 @@ import { join } from 'node:path';
 // legacy @sinclair/typebox 0.34 tested a library this package no longer ships.
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
-import { attachPageCapture, filterConsoleLogs, filterNetworkRequests, isBlockedIp, validateFetchUrlScheme, customProviderCodeAllowed, uploadPathAllowed, selectValue } from './index';
+import browserWebExtension, { attachPageCapture, filterConsoleLogs, filterNetworkRequests, isBlockedIp, validateFetchUrlScheme, customProviderCodeAllowed, uploadPathAllowed, selectValue } from './index';
 import { resolve as resolvePath } from 'node:path';
-
-// These will fail until the types and exports are added to index.ts
-// Import will be added once exports exist — for now test the shape inline
 
 describe('CaptureState', () => {
   it('initializes with empty buffers and null dialog', () => {
@@ -257,53 +254,102 @@ describe('pi SDK v0.79.7 compatibility', () => {
   });
 });
 
-const ScrollParams = Type.Object({
-  selector: Type.Optional(Type.String()),
-  deltaX: Type.Optional(Type.Number()),
-  deltaY: Type.Optional(Type.Number()),
+// ── Shipped tool contract ───────────────────────────────────────────────────
+// Every assertion below runs against the schema the extension ACTUALLY registers,
+// not a local copy of it. This matters because 14 of the 27 tools declare their
+// parameters inline at the pi.registerTool site — there is no const to import for
+// those, so an export-based approach would cover 13 tools and miss every one of
+// the five exercised here.
+//
+// The copies this replaced had already drifted: the old local KeyParams was
+// { key, count } while browser_key has shipped { key, count, modifiers } all
+// along. A copy cannot detect its own drift.
+
+/** Names the extension is expected to register. Asserted as a set, so an added or
+ *  removed tool fails here rather than silently changing the public surface. */
+const EXPECTED_TOOLS = [
+  'browser_navigate', 'browser_click', 'browser_type', 'browser_snapshot',
+  'browser_screenshot', 'browser_evaluate', 'browser_wait', 'browser_tab_list',
+  'browser_tab_new', 'browser_tab_close', 'browser_tab_select', 'browser_back',
+  'browser_forward', 'browser_reload', 'browser_close', 'browser_key',
+  'browser_upload_file', 'browser_drag', 'browser_hover', 'browser_scroll',
+  'browser_console', 'browser_network', 'browser_dialog',
+  'web_search', 'code_search', 'fetch_content', 'get_search_content',
+];
+
+function captureTools(): Array<{ name: string; parameters: unknown }> {
+  const tools: Array<{ name: string; parameters: unknown }> = [];
+  const pi = {
+    registerTool: (t: { name: string; parameters: unknown }) => { tools.push(t); },
+    registerCommand: () => {},
+    on: () => {},
+  };
+  browserWebExtension(pi as never);
+  return tools;
+}
+
+const TOOLS = captureTools();
+
+function schemaOf(name: string): never {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) throw new Error(`tool not registered: ${name}`);
+  return tool.parameters as never;
+}
+
+describe('shipped tool registry', () => {
+  it('registers the expected tool set', () => {
+    expect([...TOOLS.map((t) => t.name)].sort()).toEqual([...EXPECTED_TOOLS].sort());
+  });
+
+  it('registers each tool exactly once', () => {
+    const names = TOOLS.map((t) => t.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('gives every registered tool a parameters schema', () => {
+    for (const t of TOOLS) expect(t.parameters, `${t.name} has no parameters`).toBeDefined();
+  });
 });
 
-describe('browser_scroll params', () => {
-  it('accepts empty object', () => { expect(Value.Check(ScrollParams, {})).toBe(true); });
-  it('accepts selector only', () => { expect(Value.Check(ScrollParams, { selector: '#main' })).toBe(true); });
-  it('rejects non-numeric deltaY', () => { expect(Value.Check(ScrollParams, { deltaY: 'down' })).toBe(false); });
+// browser_navigate carries a NAMED schema const (NavigateParams). Together with
+// browser_scroll below — whose schema is inline — these two cover both declaration
+// styles, so the mutation control cannot pass by only reaching one of them.
+describe('browser_navigate params (named-const schema)', () => {
+  it('accepts a string url', () => { expect(Value.Check(schemaOf('browser_navigate'), { url: 'https://example.com' })).toBe(true); });
+  it('rejects a numeric url', () => { expect(Value.Check(schemaOf('browser_navigate'), { url: 42 })).toBe(false); });
+  it('rejects a missing url', () => { expect(Value.Check(schemaOf('browser_navigate'), {})).toBe(false); });
 });
 
-const KeyParams = Type.Object({
-  key: Type.String(),
-  count: Type.Optional(Type.Number()),
+describe('browser_scroll params (inline schema)', () => {
+  it('accepts empty object', () => { expect(Value.Check(schemaOf('browser_scroll'), {})).toBe(true); });
+  it('accepts selector only', () => { expect(Value.Check(schemaOf('browser_scroll'), { selector: '#main' })).toBe(true); });
+  it('accepts numeric deltaY', () => { expect(Value.Check(schemaOf('browser_scroll'), { deltaY: -120 })).toBe(true); });
+  it('rejects non-numeric deltaY', () => { expect(Value.Check(schemaOf('browser_scroll'), { deltaY: 'down' })).toBe(false); });
 });
 
-describe('browser_key params', () => {
-  it('accepts key only', () => { expect(Value.Check(KeyParams, { key: 'Enter' })).toBe(true); });
-  it('accepts key with count', () => { expect(Value.Check(KeyParams, { key: 'ArrowDown', count: 5 })).toBe(true); });
-  it('rejects missing key', () => { expect(Value.Check(KeyParams, {})).toBe(false); });
+describe('browser_key params (inline schema)', () => {
+  it('accepts key only', () => { expect(Value.Check(schemaOf('browser_key'), { key: 'Enter' })).toBe(true); });
+  it('accepts key with count', () => { expect(Value.Check(schemaOf('browser_key'), { key: 'ArrowDown', count: 5 })).toBe(true); });
+  it('accepts the shipped modifiers object', () => { expect(Value.Check(schemaOf('browser_key'), { key: 'a', modifiers: { ctrlKey: true } })).toBe(true); });
+  it('rejects missing key', () => { expect(Value.Check(schemaOf('browser_key'), {})).toBe(false); });
+  it('rejects non-string key', () => { expect(Value.Check(schemaOf('browser_key'), { key: 13 })).toBe(false); });
 });
 
-const HoverParams = Type.Object({
-  selector: Type.String(),
-  position: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number() })),
+describe('browser_hover params (inline schema)', () => {
+  it('accepts selector only', () => { expect(Value.Check(schemaOf('browser_hover'), { selector: '#btn' })).toBe(true); });
+  it('accepts selector with position', () => { expect(Value.Check(schemaOf('browser_hover'), { selector: '#btn', position: { x: 10, y: 5 } })).toBe(true); });
+  it('rejects missing selector', () => { expect(Value.Check(schemaOf('browser_hover'), {})).toBe(false); });
 });
 
-describe('browser_hover params', () => {
-  it('accepts selector only', () => { expect(Value.Check(HoverParams, { selector: '#btn' })).toBe(true); });
-  it('accepts selector with position', () => { expect(Value.Check(HoverParams, { selector: '#btn', position: { x: 10, y: 5 } })).toBe(true); });
-  it('rejects missing selector', () => { expect(Value.Check(HoverParams, {})).toBe(false); });
+describe('browser_drag params (inline schema)', () => {
+  it('accepts source and target', () => { expect(Value.Check(schemaOf('browser_drag'), { source: '#item', target: '#drop-zone' })).toBe(true); });
+  it('rejects missing target', () => { expect(Value.Check(schemaOf('browser_drag'), { source: '#item' })).toBe(false); });
 });
 
-const DragParams = Type.Object({ source: Type.String(), target: Type.String() });
-
-describe('browser_drag params', () => {
-  it('accepts source and target', () => { expect(Value.Check(DragParams, { source: '#item', target: '#drop-zone' })).toBe(true); });
-  it('rejects missing target', () => { expect(Value.Check(DragParams, { source: '#item' })).toBe(false); });
-});
-
-const UploadParams = Type.Object({ selector: Type.String(), paths: Type.Array(Type.String()) });
-
-describe('browser_upload_file params', () => {
-  it('accepts selector and paths array', () => { expect(Value.Check(UploadParams, { selector: 'input[type=file]', paths: ['/tmp/file.png'] })).toBe(true); });
-  it('accepts multiple paths', () => { expect(Value.Check(UploadParams, { selector: 'input[type=file]', paths: ['/a.png', '/b.png'] })).toBe(true); });
-  it('rejects non-array paths', () => { expect(Value.Check(UploadParams, { selector: 'input[type=file]', paths: '/a.png' })).toBe(false); });
+describe('browser_upload_file params (inline schema)', () => {
+  it('accepts selector and paths array', () => { expect(Value.Check(schemaOf('browser_upload_file'), { selector: 'input[type=file]', paths: ['/tmp/file.png'] })).toBe(true); });
+  it('accepts multiple paths', () => { expect(Value.Check(schemaOf('browser_upload_file'), { selector: 'input[type=file]', paths: ['/a.png', '/b.png'] })).toBe(true); });
+  it('rejects non-array paths', () => { expect(Value.Check(schemaOf('browser_upload_file'), { selector: 'input[type=file]', paths: '/a.png' })).toBe(false); });
 });
 
 describe('isBlockedIp — SSRF guard', () => {

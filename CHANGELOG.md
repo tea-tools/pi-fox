@@ -5,9 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 2026-08-02 — unreleased maintenance
+## 1.0.7 — 2026-08-02
 
 ### Fixed
+- **The test suite can now see the shipped tool schemas.** It previously reported 76 passing while unable to detect a regression in any of them: the schema tests built their own local copies of the parameter objects rather than checking the ones the extension registers. Tests now capture the real definitions by invoking the extension with a recording `ExtensionAPI` and assert against those. This covers all 27 tools uniformly — importantly including the 14 that declare their parameters inline at the `registerTool` site, which have no exported const to import. The replaced copies had already drifted: the local `KeyParams` was `{ key, count }` while `browser_key` has always shipped `{ key, count, modifiers }`.
 - **`typebox` is now a declared peer dependency.** `index.ts` imports it at runtime but no dependency field listed it, so it resolved only by npm hoisting it out of the pi SDK's tree. Under pnpm's strict layout or Yarn PnP that import fails outright. Declared as a peer (not a bundled dependency) so schemas stay instances of the same copy the host validates with.
 
 ### Changed
