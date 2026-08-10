@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Lockfile now pins the pi SDK at **0.84.1** (was 0.82.1); top-level `typebox` moves 1.1.38 → 1.3.11. The `"*"` peer range in `package.json` is unchanged, so this pins what the repo is tested against, not what users must install. No source changes were needed — see [docs/DECISIONS.md](docs/DECISIONS.md).
+
+### Security
+- `npm audit` now reports 0 vulnerabilities (was 4: 3 high, 1 moderate). pi 0.84.0 pulled `brace-expansion` up to 5.0.9 and `undici` to 8.9.0 upstream, clearing GHSA-mh99-v99m-4gvg, GHSA-rgw5-rvv9-x895 and the undici advisory set. No local override or patch was ever carried for these, and none was added.
+
+### Verified
+- Compatible with pi SDK 0.84.1. None of the twelve 0.84.0 breaking changes touch the API surface this extension uses — they land on the model registry, OAuth `refreshToken`, provider refresh contexts, the JSON/RPC `message_update` event shape, and the v4 lane-based session/harness APIs. The only `@deprecated` marker in 0.84.1's extension types is `oauth.usesCallbackServer`, which this repo never sets.
+
 ## 1.0.7 — 2026-08-02
 
 ### Fixed
