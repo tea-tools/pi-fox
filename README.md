@@ -1,3 +1,6 @@
+> [!WARNING]
+> **pi-fox is no longer maintained (archived December 2026).** The last release, 1.0.7, was tested against pi SDK 0.84.1 and has not been tested against pi 1.x. The code stays available under the MIT license, so you are welcome to fork it.
+
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/vaniteav/pi-fox/main/docs/banner.png" alt="pi-fox banner" width="100%">
